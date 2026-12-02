@@ -1,82 +1,80 @@
 # Sales Team Pipeline Categories
 
-An optional, standalone consumer of `kpability_pipeline_categories` for Odoo 20.
-It adds explicit many-to-many sales-team eligibility without Studio, a second
-category model, new roles, or category-based record access.
+**Limit each sales team to the pipeline categories it should use.**
 
-## Configure
+When a lead or opportunity belongs to a sales team, the **Category** field offers only the categories mapped to that team. This keeps ownership clear and prevents a team from using a category it does not handle.
 
-1. Install `kpability_sales_team_pipeline_categories` with the repository root
-   on the add-on path. Only the base category add-on is a dependency.
-2. As a native **Sales Manager**, open **CRM → Configuration → Sales Teams**.
-   On **Pipeline Categories**, explicitly map the team's permitted categories.
-   The equivalent **Sales Teams** field on
-   **CRM → Configuration → Pipeline → Pipeline Categories** edits the same
-   mapping from the category side.
-3. **Company** is visible in **Team Details**, including for single-company Sales
-   Managers. New teams default to the active company. For an existing team with
-   no company, set **Company** to match the category you want to map; history
-   checks still apply. A team can use shared categories and its own company's
-   categories. Leave **Company** blank for a team that only uses shared categories.
-4. Review **CRM → Configuration → Pipeline → Pipeline Team Compatibility**
-   before rollout. This read-only report includes archived records but respects
-   the reader's CRM/category/team access and selected companies. Repeat for all
-   relevant companies/users; an empty restricted report is not global clearance.
-5. Explicitly add the required mappings or reclassify existing records in CRM.
-   Installation and upgrades do **not** infer mappings, choose categories, reset
-   stages, or backfill existing CRM records.
+Example:
 
-The category form also lets Sales Managers add or remove **Sales Teams**. Both
-forms edit the same relation, and category-side writes are routed through the
-team field, so its active-category, company-scope and used-history protections
-still apply. The picker only offers teams compatible with the category's
-company, and a company-scope change can be saved together with a compatible
-mapping swap. Defaults take the same checked path, and an explicit empty
-selection overrides them. The field is read-only for non-managers. Actual
-writes still require native team write permissions; imports/RPC use the same
-checks. No extra ACLs are necessary: native team write permissions and the base
-category record rules remain authoritative.
+- **Direct Sales** can use **New Business** and **Renewal**.
+- **Partner Sales** can use **Partner**.
 
-## CRM behavior
+A Direct Sales opportunity offers New Business and Renewal. A Partner Sales opportunity offers only Partner.
 
-- Category remains optional. Missing team or empty mappings mean **no new
-  categorized assignments**, not unrestricted categories.
-- The Category dropdown intersects active mapped categories with company and
-  access rules. Stages still intersect category mappings and native team rules.
-- Changing a team never clears/replaces the category automatically. Invalid
-  saves, imports, RPC and bulk writes are rejected. Explicitly replace/clear the
-  category or choose a compatible team.
-- Native team/user/company/stage recomputation, Won/Lost, conversion, merge,
-  assignment and duplication are retained. A native team change can recompute
-  the stage; this module does not freeze native stages.
-- Quick-create exposes **Sales Team**, including on category-scoped boards, so
-  an incompatible hidden native default can be corrected before saving.
-- Archiving preserves mappings and history. Archived teams/categories cannot
-  receive new categorized assignments. Existing historical references and
-  unrelated edits remain possible.
-- Removing used mappings, narrowing company scope, or deleting a used team is
-  blocked for **all** categorized history, including archived and Won/Lost
-  records. Explicit reclassification is required. Hidden usage produces only a
-  generic error, never record names, IDs or counts.
-- Legacy invalid combinations are not silently repaired. Unrelated edits remain
-  allowed, but changing their routing/stage requires a valid final combination.
-  Add missing mappings incrementally using the compatibility report.
+## Install
 
-## Intake dependency gate
+Requires the **Pipeline Categories** add-on (`kpability_pipeline_categories`). Install `kpability_sales_team_pipeline_categories` after it.
 
-This delivery implements the **team foundation only**. Merged PR #4 provides
-the category dependency, so review can proceed independently of
-[PR #7](https://github.com/Kpability/kpability-workspace-management/pull/7).
-The original categorized website/email intake can create records without a
-mapped team; this add-on does not disable those routes. **Do not enable this
-add-on alongside legacy categorized intake.** For rollout, wait for PR #7 to
-merge through `20`, apply its retirement upgrades (do not uninstall the legacy
-companion), and smoke-test the resulting staging build before enabling.
+Installation does not create mappings, assign categories, reset stages, or change existing records.
 
-Optional replacement website/email add-ons and explicit recovery of legacy
-configuration remain separate work tracked in
-[issue #6](https://github.com/Kpability/kpability-workspace-management/issues/6);
-they are not part of this add-on or a prerequisite for the team foundation.
+## Set up the mappings
 
-See [implementation and verification](docs/sales-team-pipeline-categories.md)
-for source baselines, commands, case coverage and outstanding release gates.
+As a **Sales Manager**:
+
+1. Open **CRM → Configuration → Sales Teams**.
+2. Open a sales team.
+3. Open the **Pipeline Categories** tab.
+4. Add the categories this team may use.
+5. Save.
+
+You can edit the same mapping from the category side:
+
+1. Open **CRM → Configuration → Pipeline → Pipeline Categories**.
+2. Open a category.
+3. In **Sales Teams**, add or remove teams.
+4. Save.
+
+Both screens update the same relationship. Only Sales Managers can edit it; salespeople see it read-only.
+
+### Company scope
+
+- A **shared** category has no company and can be used by teams in any company.
+- A company category can be used only by teams in that company.
+- A team with a company can use shared categories and its own company's categories.
+- A team without a company can use shared categories only.
+
+New teams default to the active company. To create a shared-only team, clear **Company** in **Team Details** before adding categories. Existing teams keep their current company.
+
+## Check compatibility before rollout
+
+Open **CRM → Configuration → Pipeline → Pipeline Team Compatibility**.
+
+This read-only report lists CRM records whose current team, category, company, or stage combination does not fit the configured mappings. It includes archived records. Use it to add missing mappings or reclassify records. It respects the reader's access and selected companies; an empty report for one restricted user is not global clearance. Run it for each relevant company and user group.
+
+## Use it in CRM
+
+1. Open a lead or opportunity.
+2. Choose the **Sales Team**.
+3. The **Category** field offers only that team's mapped categories.
+4. Choose a category if needed and save.
+
+Category remains optional. Native stages, Won/Lost, assignment, conversion, merge, and other CRM behavior still work normally.
+
+If you change the team, the current category is not cleared automatically. If it does not fit the new team, Odoo blocks the save. Choose a compatible category or team, or clear the category. **Discard** restores the saved values.
+
+Quick-create forms also show the **Sales Team** field, so you can choose the right team before saving.
+
+## Good to know
+
+- **No automatic mapping or backfill.** Installation and upgrades do not infer categories, choose defaults, reset stages, or rewrite existing records.
+- **Missing team or empty mapping** means no new categorized assignments, not "all categories."
+- **Used mappings are protected.** You cannot remove a mapping, narrow a team's company, or delete a used team while categorized history exists — including archived and Won/Lost records. Reclassify those records explicitly first.
+- **Archived teams and categories** keep their history but cannot receive new categorized assignments.
+- **Existing invalid combinations** are not repaired automatically. Unrelated edits remain possible; changing routing or stage requires a valid final combination.
+- **Native access still applies.** This module does not grant category or record access.
+- **Before go-live:** confirm the normal upgrade has retired the legacy website/email intake (for an existing database, do not uninstall the legacy companion), then smoke-test staging. This add-on does not migrate or disable those legacy routes itself.
+
+## More detail
+
+- [Implementation and verification record](docs/sales-team-pipeline-categories.md)
+- [Screenshots and evidence](docs/evidence/README.md)
