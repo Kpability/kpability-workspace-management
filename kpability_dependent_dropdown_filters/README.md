@@ -1,73 +1,80 @@
-# Dependent dropdown filters
+# Dependent Dropdown Filters
 
-Odoo 20 configuration foundation for supported dependent Many2one selectors.
-This is not an arbitrary domain builder or a security/roles replacement.
+**Choose the parent first, then pick only from the records that belong to it.**
 
-## Add-ons
+Example: choose **Acme** as the Customer Company and the Contact dropdown offers only Acme's people. Choose **Brightline** and it offers only Brightline's people. Less scrolling, fewer mismatched pairs.
 
-| Add-on | Purpose | Dependencies |
+## What it filters
+
+| Where | Choose first | Then the dropdown offers |
 | --- | --- | --- |
-| `kpability_dependent_dropdown_filters` | Maintained, company-scoped configuration and safe composition | `base`, `web` |
-| `kpability_dependent_dropdown_crm_contacts` | Customer Company → CRM Contact; company → Contacts Primary Contact | Core, `crm`, `contacts` |
-| `kpability_dependent_dropdown_hr` | Configured department → native CRM/Contacts Salesperson | CRM/Contacts adapter, `hr` |
+| CRM lead or opportunity | Customer Company | Active people linked directly to that company |
+| Contacts company form | The saved company | That company's Primary Contact |
+| CRM or Contacts (optional HR) | Department | Active salespeople in that exact department |
 
-**Installation does not activate any filter or change existing assignments.**
-Only supported binding catalog records are installed. New filter records default
-inactive. Do not activate rules on a company database without the review and
-legacy-data checks below.
+The CRM and Contacts bindings come with the CRM and Contacts adapter. Department filtering is optional and needs the HR adapter.
 
-See the [implementation, source traceability and test record](docs/dependent-dropdown-filters.md)
-and the [development plan](../docs/development/dependent-dropdown-filters.md).
+## Install
 
-## Configure in a disposable test database first
+| Add-on | What it adds |
+| --- | --- |
+| `kpability_dependent_dropdown_filters` | Configuration screen and filtering engine |
+| `kpability_dependent_dropdown_crm_contacts` | CRM Customer Company → Contact and Contacts Primary Contact |
+| `kpability_dependent_dropdown_hr` (optional) | Department → Salesperson for CRM and Contacts; requires HR |
 
-1. Install the appropriate adapter, not HR unless department filtering is needed.
-2. As a Settings administrator, open Settings → Technical → Dependent Dropdown Filters.
-3. Create a named filter, choose the tenant company and a supported binding.
-   There is one maintained record per company/binding, including archived records.
-4. For a department binding, choose the actual department record belonging to
-   that tenant. Membership is exact, not recursive and not based on its name.
-5. Review existing relationships, access and company restrictions before enabling
-   Active. No migration, inference, default department or backfill runs.
-6. Reopen affected forms after configuration/membership changes. A form already
-   open is not pushed a live configuration update; saving a changed relationship
-   always checks current configuration.
+Installing does **not** activate a filter, change existing records, or create mappings. New rules start inactive.
 
-Filters narrow native domains with AND. ACLs, record rules, company consistency,
-search pagination and native Save/Discard remain Odoo's responsibility.
-Unresolved/unreadable parents and empty mappings never fall back to all records.
+## Set up a rule
 
-## Approved behavior
+1. Turn on developer mode: **Settings → General Settings → Developer Tools → Activate the developer mode**.
+2. Open **Settings → Technical → Dependent Dropdown Filters**.
+3. Click **New**.
+4. Enter a **Name**, for example `CRM Contact Filter`.
+5. Choose the **Company** — the Odoo company where the rule applies. This is not the customer company on the opportunity.
+6. Choose the **Supported Binding**, for example `CRM: Customer Company → Contact`.
+7. Tick **Active**.
+8. Click the cloud icon (**Save manually**).
 
-- CRM Customer Company is a new relational field. Native Company Name text and
-  the tenant Company field retain their existing meanings.
-- Contacts Primary Contact appears in Sales & Purchase on company records.
-  A new company must first be saved; no autosave creates it for this selector.
-- Individuals must be active, non-company direct children of the selected
-  company. Grandchildren, archived records and inaccessible records are excluded.
-- A stale selection stays visible under native access, with an explicit warning.
-  Changing the relationship requires clear/reselection; unrelated legacy edits
-  remain possible. Discard does not overwrite saved relationships.
-- New or changed nonempty assignments are checked in create/write, including
-  import/RPC. A public context flag cannot disable validation.
-- The optional HR adapter requires an active internal user linked to an active
-  public employee in the exact configured department and tenant company. It
-  grants no private employee permissions and uses neither `sudo` nor `any!`.
-- Deactivation stops the configured restriction without rewriting records.
-  Creation shortcuts remain disabled on the installed supported form selectors;
-  removing the view extension restores those shortcuts.
+Notes:
 
-## Compatibility boundaries
+- Use one rule per company and binding. An inactive (archived) rule still counts as the maintained rule for that pair.
+- For a department binding, choose the exact department in the same Odoo company. Sub-departments are not included, and the department name is not used as a match.
+- Review existing assignments and access before activating a rule on a live database.
 
-Only the listed native form selectors are adapted. Kanban quick creation,
-alternative/custom views and future XML/Python domain extensions require their
-own compatibility review; backend checks still apply to changed assignments.
-No arbitrary expressions, multi-hop cascades, global `name_search` override,
-cross-company configuration or runtime code snippets are supported.
+## Use it
 
-Changes to contact hierarchy, department membership or configuration do not
-rewrite historical documents. Warnings appear on reopening; enforcement applies
-when the document's relationship changes. Configuration is not an access grant.
-External/portal integrations and combined optional modules are not certified by
-the internal-user tests. Independent review, realistic performance, Odoo.sh/UAT,
-backup/restore and approved deployment remain outstanding.
+**CRM**
+
+1. Open an opportunity: **CRM → Sales → My Pipeline**.
+2. Choose **Customer Company**.
+3. Open **Contact** and pick one of the offered people.
+4. Click **Save manually**.
+
+**Contacts**
+
+1. Open a saved company.
+2. Open **Sales & Purchase → Primary Contact**.
+3. Pick one of the offered people.
+4. Click **Save manually**.
+
+The company must be saved before the Contacts selector can be used.
+
+## When the parent changes
+
+If you change the Customer Company, the old contact stays on the form with a warning. Clear it or choose a matching record before saving. **Discard** returns to the last saved pair.
+
+Unrelated edits are still allowed. Existing records are not rewritten when a rule, contact hierarchy, or department changes.
+
+## Good to know
+
+- The filter guides new selections. It does not backfill or clean up existing data.
+- Only active, directly linked people are offered. Grandchildren and archived records are excluded.
+- Native access rules still apply. The filter is not a security or roles replacement.
+- Supported today: CRM and Contacts, plus the optional HR department bindings. Other modules need their own adapter.
+- Reopen a form after changing configuration or membership.
+
+## More detail
+
+- [Implementation record and test evidence](docs/dependent-dropdown-filters.md)
+- [Screenshots and results](docs/evidence/README.md)
+- [Development plan](../docs/development/dependent-dropdown-filters.md)
