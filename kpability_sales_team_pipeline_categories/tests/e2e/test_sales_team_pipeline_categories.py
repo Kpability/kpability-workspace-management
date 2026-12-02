@@ -150,9 +150,9 @@ class SalesTeamPipelineBrowserTests(unittest.TestCase):
             self.page.wait_for_timeout(250)
         self.fail(f"Timed out waiting for {label}")
 
-    def other_team_categories(self):
+    def team_categories(self, team):
         return self.call(
-            "crm.team", "read", [[self.other_team], ["pipeline_category_ids"]]
+            "crm.team", "read", [[team], ["pipeline_category_ids"]]
         )[0]["pipeline_category_ids"]
 
     def test_01_native_team_configuration_and_category_mapping(self):
@@ -170,7 +170,7 @@ class SalesTeamPipelineBrowserTests(unittest.TestCase):
         category_teams.locator("input").fill(self.team_names[1])
         self.page.get_by_role("option", name=self.team_names[1], exact=True).click()
         self.page.get_by_role("button", name="Save manually", exact=True).click()
-        self.wait_for(lambda: self.category in self.other_team_categories(), "category-side team link")
+        self.wait_for(lambda: self.category in self.team_categories(self.other_team), "category-side team link")
         self.open_record("crm.pipeline.category", self.category)
         category_teams = self.page.locator("[name='sales_team_ids']")
         expect(category_teams).to_contain_text(self.team_names[0])
@@ -179,7 +179,7 @@ class SalesTeamPipelineBrowserTests(unittest.TestCase):
         # Restore the original mapping so later cases keep the same fixtures.
         category_teams.locator(".o_tag", has_text=self.team_names[1]).locator(".o_delete").click()
         self.page.get_by_role("button", name="Save manually", exact=True).click()
-        self.wait_for(lambda: self.category not in self.other_team_categories(), "category-side team unlink")
+        self.wait_for(lambda: self.category not in self.team_categories(self.other_team), "category-side team unlink")
 
     def test_02_category_dropdown_intersects_team_mapping(self):
         self.open_record("crm.lead", self.lead)
@@ -356,6 +356,88 @@ class SalesTeamPipelineBrowserTests(unittest.TestCase):
         expect(self.page.get_by_role("dialog")).to_contain_text("incompatible with existing sales-team mappings")
         self.assertEqual(read_mapping(), saved)
         self.page.screenshot(path=self.output / "STPC01-company-scope-rejected.png", animations="disabled")
+
+    def test_09_sales_manager_can_configure_company_on_new_and_existing_teams(self):
+        manager_group = self.call("ir.model.data", "search_read", [[
+            ["module", "=", "sales_team"], ["name", "=", "group_sale_manager"],
+        ]], fields=["res_id"])[0]["res_id"]
+        teams_action = self.call("ir.model.data", "search_read", [[
+            ["module", "=", "sales_team"], ["name", "=", "crm_team_action_config"],
+        ]], fields=["res_id"])[0]["res_id"]
+        company_name = self.call("res.company", "read", [[self.company], ["name"]])[0]["name"]
+        password = secrets.token_urlsafe(24)
+        login = f"stpc_e2e_manager_{self.run_id}"
+        self.call("res.users", "create", [[{
+            "name": "STPC E2E Sales Manager", "login": login, "password": password,
+            "group_ids": [[6, 0, [manager_group]]],
+            "company_id": self.company, "company_ids": [[6, 0, [self.company]]],
+        }]])
+        client = self.browser.new_context(base_url=self.url, viewport={"width": 1440, "height": 1000})
+        self.addCleanup(client.close)
+        session = self.authenticate(client, login, password)
+        self.assertFalse(self.call(
+            "res.users", "has_group", [[session["uid"]], "base.group_multi_company"],
+            client=client, context=session["user_context"],
+        ))
+        page = client.new_page()
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        company = page.locator(".o_form_view [name='company_id'] input")
+        team_tags = page.locator("[name='sales_team_ids']")
+        category_tags = page.locator("[name='pipeline_category_ids']")
+        save = page.get_by_role("button", name="Save manually", exact=True)
+
+        # Rebuild the team through the native Sales Teams action, without touching Company.
+        team_name = f"Pre-Sales {self.run_id[-6:]}"
+        self.open_backend(page, f"action-{teams_action}")
+        page.get_by_role("button", name="New", exact=True).click()
+        page.locator(".o_form_view [name='name'] input").fill(team_name)
+        with page.expect_response(lambda response: response.url.endswith("/crm.team/web_save")) as saved:
+            save.click()
+        team = saved.value.json()["result"][0]["id"]
+        stored = self.call("crm.team", "read", [[team], ["company_id"]])[0]
+        self.assertEqual(stored["company_id"], [self.company, company_name])
+        expect(company).to_have_value(company_name)
+
+        self.open_backend(page, f"crm.pipeline.category/{self.category}")
+        team_tags.locator("input").fill(team_name)
+        page.get_by_role("option", name=team_name, exact=True).click()
+        save.click()
+        self.wait_for(
+            lambda: self.category in self.team_categories(team), "new team mapped from the category form",
+        )
+        page.reload(wait_until="domcontentloaded")
+        expect(company).to_have_value(company_name)
+        expect(team_tags).to_contain_text(team_name)
+        page.screenshot(path=self.output / "STPC01-rebuilt-team-on-category.png", animations="disabled")
+
+        # Repair a previously created team in place, retaining its shared mapping and opportunity.
+        existing_team, = self.call("crm.team", "create", [[{
+            "name": f"Existing Pre-Sales {self.run_id[-6:]}", "company_id": False,
+            "pipeline_category_ids": [[4, self.shared]],
+        }]])
+        opportunity, = self.call("crm.lead", "create", [[{
+            **self.values("Existing Pre-Sales Opportunity", self.shared),
+            "team_id": existing_team, "user_id": False,
+        }]])
+        fields = ["team_id", "company_id", "pipeline_category_id", "stage_id", "write_date"]
+        original = self.call("crm.lead", "read", [[opportunity], fields])
+        self.open_backend(page, f"crm.team/{existing_team}")
+        expect(company).to_have_value("")
+        company.fill(company_name)
+        page.get_by_role("option", name=company_name, exact=True).click()
+        page.get_by_role("tab", name="Pipeline Categories", exact=True).click()
+        category_tags.locator("input").fill(self.category_names[0])
+        page.get_by_role("option", name=self.category_names[0], exact=True).click()
+        with page.expect_response(lambda response: response.url.endswith("/crm.team/web_save")) as updated:
+            save.click()
+        self.assertIn("result", updated.value.json())
+        page.reload(wait_until="domcontentloaded")
+        expect(company).to_have_value(company_name)
+        page.get_by_role("tab", name="Pipeline Categories", exact=True).click()
+        expect(category_tags).to_contain_text(self.category_names[0])
+        expect(category_tags).to_contain_text(self.category_names[2])
+        self.assertEqual(self.call("crm.lead", "read", [[opportunity], fields]), original)
+        page.screenshot(path=self.output / "STPC01-existing-team-company-and-categories.png", animations="disabled")
 
 
 if __name__ == "__main__":

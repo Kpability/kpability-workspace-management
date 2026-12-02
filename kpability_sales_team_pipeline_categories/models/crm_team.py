@@ -5,6 +5,7 @@ from odoo.exceptions import UserError, ValidationError
 class CrmTeam(models.Model):
     _inherit = "crm.team"
 
+    company_id = fields.Many2one(default=lambda self: self.env.company)
     pipeline_category_ids = fields.Many2many(
         "crm.pipeline.category",
         "crm_team_pipeline_category_rel",

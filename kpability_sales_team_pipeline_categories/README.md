@@ -13,8 +13,11 @@ category model, new roles, or category-based record access.
    The equivalent **Sales Teams** field on
    **CRM → Configuration → Pipeline → Pipeline Categories** edits the same
    mapping from the category side.
-3. A company-specific team may map shared categories and its own company's
-   categories. A companyless team may map shared categories only.
+3. **Company** is visible in **Team Details**, including for single-company Sales
+   Managers. New teams default to the active company. For an existing team with
+   no company, set **Company** to match the category you want to map; history
+   checks still apply. A team can use shared categories and its own company's
+   categories. Leave **Company** blank for a team that only uses shared categories.
 4. Review **CRM → Configuration → Pipeline → Pipeline Team Compatibility**
    before rollout. This read-only report includes archived records but respects
    the reader's CRM/category/team access and selected companies. Repeat for all

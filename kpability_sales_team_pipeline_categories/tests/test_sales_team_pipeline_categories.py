@@ -91,6 +91,17 @@ class TestSalesTeamPipelineCategories(TransactionCase):
         self.team_other.write({"pipeline_category_ids": [Command.unlink(self.category_a.id)]})
         self.assertNotIn(self.team_other, self.category_a.sales_team_ids)
 
+    def test_stpc01_new_teams_default_to_the_active_company(self):
+        team, shared_team = self.Team.with_user(self.manager).with_company(self.company_b).create([
+            {"name": "STPC New Company Team", "pipeline_category_ids": [Command.link(self.category_b.id)]},
+            {"name": "STPC New Shared Team", "company_id": False,
+             "pipeline_category_ids": [Command.link(self.category_shared.id)]},
+        ])
+        self.assertEqual(team.company_id, self.company_b)
+        self.assertEqual(team.pipeline_category_ids, self.category_b)
+        self.assertFalse(shared_team.company_id)
+        self.assertEqual(shared_team.pipeline_category_ids, self.category_shared)
+
     def test_stpc01_category_side_mapping_edits_and_copy(self):
         self.assertEqual(self.category_a.sales_team_ids, self.team_a)
         self.category_a.with_user(self.manager).write({
