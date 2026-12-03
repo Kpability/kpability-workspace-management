@@ -191,6 +191,14 @@ class TestCompanyContact(TransactionCase):
         with self.assertRaises(AccessError):
             self.crm_rule.with_user(self.sales).write({"active": False})
 
+    def _pipeline_team(self, category):
+        team = self.env["crm.team"].create({
+            "name": "DDF Pipeline Team", "company_id": self.company_a.id,
+        })
+        if "pipeline_category_ids" in team._fields:
+            team.pipeline_category_ids = [Command.link(category.id)]
+        return team
+
     def test_optional_pipeline_category_and_contact_validation_coexist(self):
         if "crm.pipeline.category" not in self.env:
             self.skipTest("Optional pipeline categories are not installed")
@@ -203,14 +211,15 @@ class TestCompanyContact(TransactionCase):
             "s_name": "DDF Combined Category", "company_id": self.company_a.id,
             "stage_ids": [Command.set((intake | won).ids)],
         })
-        lead = self._lead(pipeline_category_id=category.id, stage_id=intake.id)
+        team = self._pipeline_team(category)
+        lead = self._lead(team_id=team.id, pipeline_category_id=category.id, stage_id=intake.id)
         lead.write({"customer_company_id": self.customer_b.id, "partner_id": self.person_b.id})
         self.assertEqual(lead.pipeline_category_id, category)
         self.assertEqual(lead.stage_id, intake)
         with self.assertRaises(ValidationError), self.cr.savepoint():
             lead.write({"stage_id": outside.id})
         self.assertEqual(lead.stage_id, intake)
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaisesRegex(ValidationError, "active dropdown filter"), self.cr.savepoint():
             lead.write({"customer_company_id": self.customer_a.id})
         self.assertEqual(lead.customer_company_id, self.customer_b)
         lead.action_set_won()
@@ -233,7 +242,8 @@ class TestCompanyContact(TransactionCase):
             "stage_ids": [Command.set(stage.ids)],
         })
         self.crm_rule.active = False
-        lead = self._lead(customer_company_id=self.customer_b.id, stage_id=stage.id)
+        team = self._pipeline_team(category)
+        lead = self._lead(team_id=team.id, customer_company_id=self.customer_b.id, stage_id=stage.id)
         self.crm_rule.active = True
         lead.write({"pipeline_category_id": category.id, "description": "Unrelated category change"})
         self.assertEqual(lead.partner_id, self.person_a)

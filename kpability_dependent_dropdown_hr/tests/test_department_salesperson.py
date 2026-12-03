@@ -153,13 +153,19 @@ class TestDepartmentSalesperson(TransactionCase):
             "s_name": "DDF HR Combined", "company_id": self.company_a.id,
             "stage_ids": [Command.set((intake | won).ids)],
         })
+        team = self.env["crm.team"].create({
+            "name": "DDF HR Pipeline Team", "company_id": self.company_a.id,
+            "member_ids": [Command.set((self.eligible | self.other).ids)],
+        })
+        if "pipeline_category_ids" in team._fields:
+            team.pipeline_category_ids = [Command.link(category.id)]
         self.env.flush_all()
         lead = self.env["crm.lead"].create({
             "name": "DDF HR Combined Opportunity", "type": "opportunity",
             "company_id": self.company_a.id, "user_id": self.eligible.id,
-            "pipeline_category_id": category.id, "stage_id": intake.id,
+            "team_id": team.id, "pipeline_category_id": category.id, "stage_id": intake.id,
         })
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaisesRegex(ValidationError, "active dropdown filter"), self.cr.savepoint():
             lead.write({"user_id": self.other.id})
         self.assertEqual(lead.user_id, self.eligible)
         self.assertEqual(lead.pipeline_category_id, category)
