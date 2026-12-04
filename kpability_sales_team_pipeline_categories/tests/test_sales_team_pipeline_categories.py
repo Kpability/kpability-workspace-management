@@ -80,6 +80,65 @@ class TestSalesTeamPipelineCategories(TransactionCase):
         # Production has no context flag or public bypass for this invariant.
         return super(CrmLead, self.Lead).create([self._values(category, **overrides)])
 
+    def test_navigation_unions_active_memberships_and_team_leadership(self):
+        self.env["ir.config_parameter"].sudo().set_bool("sales_team.membership_multi", True)
+        self.env["ir.config_parameter"].sudo().set_bool("kpability_pipeline_categories.navigation_enabled", True)
+        Category = self.Category.with_user(self.sales).with_context(allowed_company_ids=self.company_a.ids)
+        self.assertFalse(Category._pipeline_navigation_categories())
+        self.team_a.member_ids = [Command.link(self.sales.id)]
+        self.assertEqual(set(Category._pipeline_navigation_categories().ids), {
+            self.category_a.id, self.category_shared.id,
+        })
+        self.team_other.member_ids = [Command.link(self.sales.id)]
+        self.assertEqual(set(Category._pipeline_navigation_categories().ids), {
+            self.category_a.id, self.category_other.id, self.category_shared.id,
+        })
+        Menu = self.env["ir.ui.menu"].with_user(self.sales).with_context(allowed_company_ids=self.company_a.ids)
+        menu_ids = Menu.load_menus(False)
+        for category in (self.category_a | self.category_other | self.category_shared):
+            self.assertIn(category.menu_id.id, menu_ids)
+        self.assertNotIn(self.category_b.menu_id.id, menu_ids)
+        self.team_other.action_archive()
+        # Same uid/language/group native cache; current membership is rechecked.
+        self.assertNotIn(self.category_other.menu_id.id, Menu.load_menus(False))
+        self.assertIn(self.category_a.menu_id.id, Menu.load_menus(False))
+        self.team_a.member_ids = [Command.unlink(self.sales.id)]
+        self.assertNotIn(self.category_a.menu_id.id, Menu.load_menus(False))
+        self.team_a.user_id = self.sales
+        self.assertIn(self.category_a.menu_id.id, Menu.load_menus(False))
+        self.assertNotIn(self.category_a.menu_id.id, Menu.with_user(self.other_sales).load_menus(False))
+
+    def test_navigation_manager_bypasses_membership_not_company_rules(self):
+        Category = self.Category.with_user(self.manager).with_context(allowed_company_ids=self.company_a.ids)
+        categories = Category._pipeline_navigation_categories()
+        self.assertIn(self.category_a, categories)
+        self.assertIn(self.category_other, categories)
+        self.assertIn(self.category_shared, categories)
+        self.assertNotIn(self.category_b, categories)
+        self.assertIn(self.category_b, Category.with_context(
+            allowed_company_ids=self.company_b.ids,
+        )._pipeline_navigation_categories())
+
+    def test_navigation_hidden_team_link_does_not_change_record_rules_or_mapping(self):
+        self.env["ir.config_parameter"].sudo().set_bool("kpability_pipeline_categories.navigation_enabled", True)
+        self.team_a.member_ids = [Command.link(self.sales.id)]
+        with self.assertRaisesRegex(UserError, "no longer available"):
+            self.category_other.menu_action_id.with_user(self.sales).with_context(
+                allowed_company_ids=self.company_a.ids,
+            ).run()
+        # Navigation membership is not a new category/CRM record access rule.
+        self.category_other.with_user(self.sales).with_context(
+            allowed_company_ids=self.company_a.ids,
+        ).check_access("read")
+        lead = self._lead(self.category_a, user_id=self.sales.id)
+        self.assertIn(lead, self.Lead.with_user(self.sales).with_context(
+            allowed_company_ids=self.company_a.ids,
+        ).search([("id", "=", lead.id)]))
+        with self.assertRaises(ValidationError):
+            lead.with_user(self.sales).with_context(allowed_company_ids=self.company_a.ids).write({
+                "pipeline_category_id": self.category_other.id,
+            })
+
     def test_stpc01_mapping_round_trip_and_inverse(self):
         self.assertEqual(self.category_a.sales_team_ids, self.team_a)
         self.assertEqual(set(self.category_shared.sales_team_ids.ids), {

@@ -19,3 +19,10 @@ def post_init_hook(env):
         "company_id": False,
         "stage_ids": [(6, 0, stages.ids)],
     })
+
+
+def uninstall_hook(env):
+    """Do not leave generated actions or Sales menus after module removal."""
+    categories = env["crm.pipeline.category"].with_context(active_test=False).search([])
+    categories.menu_id.unlink()
+    categories.menu_action_id.unlink()

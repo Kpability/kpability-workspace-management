@@ -15,25 +15,45 @@ This delivery provides core CRM pipeline categories only.
    matching Odoo 20 server and Enterprise add-ons.
 2. Install `kpability_pipeline_categories`. Do not install the retired website
    compatibility module on new deployments.
-3. As a Sales Manager, open **CRM → Configuration → Pipeline → Pipeline
-   Categories**. The operational **Sales → Pipelines** overview is for all sales
-   users.
-4. Create a category and select existing CRM stages. Leave **Company** empty for a
+3. As a Settings administrator, open **CRM → Configuration → Settings**, enable
+   **Pipeline Categories**, and save. Fresh installations start disabled;
+   upgrading an older installation keeps navigation enabled unless a saved
+   administrator choice already exists.
+4. As a Sales Manager, open **CRM → Configuration → Pipeline → Pipeline
+   Categories**.
+5. Create a category and select existing CRM stages. Leave **Company** empty for a
    shared category, or select its owning company. Include a compatible **Won**
    stage if the native Won action is needed.
-5. Save, then select **Open Pipeline**. The category's board limits its records
-   and stage columns and supplies the category when creating a card.
-6. Use **Reorder Stages** to arrange the pipeline stages with the native sequence
+6. Save, then open **Sales → [category name]** or select **Open Pipeline**.
+   The category's board limits its records and stage columns and supplies the
+   category when creating a card.
+7. Use **Reorder Stages** to arrange the pipeline stages with the native sequence
    handle. Stage order is native/global: a stage reused by several pipelines is
    reordered in every pipeline that uses it. Sales teams, Won/Lost and Folded
    remain native CRM behavior; they are intentionally not edited from the
    simplified category stage list.
 
-The **Sales → Pipelines** overview displays one card per category. Opening a card
-shows only that pipeline's records and stages. **All Opportunities** and
-**Uncategorized** remain available for native and legacy records. A minimal
-shared **General Sales** starter pipeline is created on installation; it does not
+CRM opens **All Opportunities**, not the first category. Named category links
+appear directly under **Sales** and refresh in the editing browser after a
+category is saved, renamed, archived, restored or deleted. Other open browsers
+should reload after configuration or membership changes.
+
+The **Sales → Pipelines** card overview remains a secondary route. Opening a card
+shows only that pipeline's records and stages. **All Opportunities** remains
+available even when the setting is off. **Uncategorized**, the card overview and
+category configuration are shown when it is on. Turning it off hides navigation
+only: categories, stage/team mappings, record classification and validation remain.
+A minimal shared **General Sales** starter pipeline is created on installation; it does not
 backfill existing CRM records.
+
+Without a team adapter, direct links include active readable categories in the
+selected companies, plus shared categories. With
+`kpability_sales_team_pipeline_categories`, salespeople's direct links are the
+union of categories mapped to active teams they belong to or lead. Sales
+Managers do not need team membership, but company rules still apply. Menu
+visibility does not grant CRM record access or replace assignment validation.
+See [navigation solution and verification](docs/pipeline-category-navigation.md)
+for issue #13, upgrade behavior and screenshots.
 
 ## Record behavior
 
@@ -115,8 +135,9 @@ For installed-website upgrade regression, include both module names in
 `--update` and both module tags in `--test-tags`.
 See [implementation and verification](docs/pipeline-categories.md)
 for the actual tested revisions, results, local setup and outstanding checks.
-Module-specific documentation and screenshots live in `docs/`; both the Odoo
-suite and the standalone browser runner live in `tests/`.
+Module-specific documentation and screenshots live in `docs/`; the Odoo
+transaction suite lives in `tests/`. The issue #13 guide records the separate
+local browser checks and their scope.
 
 Do not infer categories from historical names or overwrite legacy data. Take a
 matching database/filestore/code backup before rollout; rollback is not merely a
