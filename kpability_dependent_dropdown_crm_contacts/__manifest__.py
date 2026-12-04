@@ -1,7 +1,7 @@
 {
     "name": "Kpability Dependent Dropdowns — CRM and Contacts",
     "summary": "Configured customer-company/contact selectors using native Odoo domains",
-    "version": "20.0.1.0.0",
+    "version": "20.0.2.0.0",
     "category": "Sales/CRM",
     "author": "Kpability",
     "license": "LGPL-3",

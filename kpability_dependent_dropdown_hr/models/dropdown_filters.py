@@ -13,6 +13,19 @@ class DropdownFilters(models.Model):
     )
     s_binding_key = fields.Char(related="adapter_id.s_key")
 
+    @api.onchange("model_id", "field_id")
+    def _onchange_legacy_department(self):
+        self.department_id = False
+
+    def _configured_domain(self):
+        domain = super()._configured_domain()
+        if self.adapter_id.s_key in ("crm_sales_department", "contacts_sales_department"):
+            # Preserve upgraded department configurations as UI filters only.
+            domain &= self._domain_for_rule(self.env[self.model_name].new({
+                "company_id": self.company_id.id,
+            }))
+        return domain
+
     @api.constrains("department_id", "company_id", "adapter_id", "active")
     def _check_department(self):
         for rule in self:

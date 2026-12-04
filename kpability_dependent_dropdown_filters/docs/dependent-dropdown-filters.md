@@ -267,3 +267,6 @@ remain mandatory. Do not treat a code rollback or uninstall as a tested database
 downgrade. The user authorized this feature commit, push and PR, not a merge to
 `20`, company activation, client adoption or deployment. Reference PDFs remain
 outside the commit.
+# Historical implementation record
+
+This document records version 1's fixed bindings and save-time validation. Version 2 replaces that behavior with dynamic, front-end-only filtering. See [the current technical guide](dynamic-dropdowns.md) and [setup guide](../README.md).

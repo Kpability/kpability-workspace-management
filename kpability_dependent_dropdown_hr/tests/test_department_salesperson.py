@@ -105,11 +105,11 @@ class TestDepartmentSalesperson(TransactionCase):
         with self.assertRaises(ValidationError):
             self.contacts_rule.department_id = self.department_b
 
-    def test_backend_invalid_salesperson_rejected_but_unchanged_legacy_allowed(self):
+    def test_display_rule_does_not_reject_backend_assignments(self):
         Lead = self.env["crm.lead"]
-        with self.assertRaises(ValidationError):
-            Lead.create({"name": "Invalid DDF HR", "company_id": self.company_a.id,
-                         "user_id": self.other.id})
+        imported = Lead.create({"name": "Imported DDF HR", "company_id": self.company_a.id,
+                                "user_id": self.other.id})
+        self.assertEqual(imported.user_id, self.other)
         self.crm_rule.active = False
         legacy = Lead.create({"name": "Legacy DDF HR", "company_id": self.company_a.id,
                               "user_id": self.other.id})
@@ -165,10 +165,9 @@ class TestDepartmentSalesperson(TransactionCase):
             "company_id": self.company_a.id, "user_id": self.eligible.id,
             "team_id": team.id, "pipeline_category_id": category.id, "stage_id": intake.id,
         })
-        with self.assertRaisesRegex(ValidationError, "active dropdown filter"), self.cr.savepoint():
-            lead.write({"user_id": self.other.id})
-        self.assertEqual(lead.user_id, self.eligible)
+        lead.write({"user_id": self.other.id})
+        self.assertEqual(lead.user_id, self.other)
         self.assertEqual(lead.pipeline_category_id, category)
         lead.action_set_won()
         self.assertEqual(lead.stage_id, won)
-        self.assertEqual(lead.user_id, self.eligible)
+        self.assertEqual(lead.user_id, self.other)

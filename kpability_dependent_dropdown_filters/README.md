@@ -1,80 +1,76 @@
 # Dependent Dropdown Filters
 
-**Choose the parent first, then pick only from the records that belong to it.**
+**Configure dropdown choices and relationships in Odoo—without writing another adapter.**
 
-Example: choose **Acme** as the Customer Company and the Contact dropdown offers only Acme's people. Choose **Brightline** and it offers only Brightline's people. Less scrolling, fewer mismatched pairs.
+Choose a model and any Many2one or Selection field. Use visual conditions to restrict its choices, and connect it to other fields on the same record.
 
-## What it filters
-
-| Where | Choose first | Then the dropdown offers |
-| --- | --- | --- |
-| CRM lead or opportunity | Customer Company | Active people linked directly to that company |
-| Contacts company form | The saved company | That company's Primary Contact |
-| CRM or Contacts (optional HR) | Department | Active salespeople in that exact department |
-
-The CRM and Contacts bindings come with the CRM and Contacts adapter. Department filtering is optional and needs the HR adapter.
+These are **front-end filters**, not database constraints. They do not rewrite records, automatically clear selections, or reject saves, imports or API assignments. Odoo's own permissions, company checks and other installed modules' validations still apply.
 
 ## Install
 
-| Add-on | What it adds |
+| Add-on | Purpose |
 | --- | --- |
-| `kpability_dependent_dropdown_filters` | Configuration screen and filtering engine |
-| `kpability_dependent_dropdown_crm_contacts` | CRM Customer Company → Contact and Contacts Primary Contact |
-| `kpability_dependent_dropdown_hr` (optional) | Department → Salesperson for CRM and Contacts; requires HR |
+| `kpability_dependent_dropdown_filters` | Generic configuration and standard dropdown filtering; requires only Base and Web |
+| `kpability_dependent_dropdown_crm_contacts` | Optional Customer Company and Primary Contact fields |
+| `kpability_dependent_dropdown_hr` | Optional compatibility with existing department filters; requires HR |
 
-Installing does **not** activate a filter, change existing records, or create mappings. New rules start inactive.
+Installation creates no active rules or business assignments. Upgrade all installed dropdown add-ons together.
 
 ## Set up a rule
 
-1. Turn on developer mode: **Settings → General Settings → Developer Tools → Activate the developer mode**.
-2. Open **Settings → Technical → Dependent Dropdown Filters**.
-3. Click **New**.
-4. Enter a **Name**, for example `CRM Contact Filter`.
-5. Choose the **Company** — the Odoo company where the rule applies. This is not the customer company on the opportunity.
-6. Choose the **Supported Binding**, for example `CRM: Customer Company → Contact`.
-7. Tick **Active**.
-8. Click the cloud icon (**Save manually**).
+As an administrator, enable developer mode and open **Settings → Technical → Dependent Dropdown Filters**.
 
-Notes:
+1. Enter a **Name** and choose the Odoo **Company**.
+2. Choose the **Model**, then the **Field**. The field picker lists that model's Many2one and Selection fields, including read-only fields.
+3. Under **When**, pick a field, comparison and value, just like Stage Rules. Leave it empty to apply to every record in this company. No code editor is shown, even in developer mode.
+4. Under **Show These Choices**, use the same visual conditions for a Many2one, or select the allowed values for a Selection.
+5. For linked dropdowns, expand **Link to another dropdown (optional)**. Choose the choice's field and the matching field on this record. Every row must match.
+6. Activate and save. Reopen the business form.
 
-- Use one rule per company and binding. An inactive (archived) rule still counts as the maintained rule for that pair.
-- For a department binding, choose the exact department in the same Odoo company. Sub-departments are not included, and the department name is not used as a match.
-- Review existing assignments and access before activating a rule on a live database.
+Multiple applicable rules for a field are combined: a choice must satisfy all of them, along with Odoo's existing domain. Different fields can form chains, such as Country → State → City, where the installed models provide those relationships. Changing a parent refreshes choices but never silently clears a child.
 
-## Use it
+**When** supports fields directly on the current record; use **Link to another dropdown** for relationships. An empty parent offers no choices. A Selection rule with no selected values offers no choices.
 
-**CRM**
+## Examples
 
-1. Open an opportunity: **CRM → Sales → My Pipeline**.
-2. Choose **Customer Company**.
-3. Open **Contact** and pick one of the offered people.
-4. Click **Save manually**.
+### CRM: companies only
 
-**Contacts**
+- **Model:** Lead (`crm.lead`, including opportunities)
+- **Field:** Customer Company (`customer_company_id`)
+- **Show These Choices:** Is a Company is set; Active is set.
 
-1. Open a saved company.
-2. Open **Sales & Purchase → Primary Contact**.
-3. Pick one of the offered people.
-4. Click **Save manually**.
+### CRM: Customer Company → Contact
 
-The company must be saved before the Contacts selector can be used.
+- **Model:** Lead; **Field:** Contact (`partner_id`).
+- **Show These Choices:** Is a Company is not set; Active is set.
+- **Link to another dropdown:** Choice's Field **Related Company** (`parent_id`) matches this record's **Customer Company**.
 
-## When the parent changes
+These are two separately editable rules—not hard-coded bindings.
 
-If you change the Customer Company, the old contact stays on the form with a warning. Clear it or choose a matching record before saving. **Discard** returns to the last saved pair.
+### Salesperson: Sales users only
 
-Unrelated edits are still allowed. Existing records are not rewritten when a rule, contact hierarchy, or department changes.
+- Choose **Salesperson** (`user_id`) on CRM or Contacts.
+- **Show These Choices:** Active is set; Share User is not set.
+- **Users With Access:** select the basic **Sales / User** group.
 
-## Good to know
+Users with that role are offered, including managers who inherit it. This filters the choices; it does not hide the Salesperson field or require an employee record. HR is not needed.
 
-- The filter guides new selections. It does not backfill or clean up existing data.
-- Only active, directly linked people are offered. Grandchildren and archived records are excluded.
-- Native access rules still apply. The filter is not a security or roles replacement.
-- Supported today: CRM and Contacts, plus the optional HR department bindings. Other modules need their own adapter.
-- Reopen a form after changing configuration or membership.
+### Selection choices
 
-## More detail
+Choose a Selection field, select its allowed values, and optionally add **When** conditions. The original choice labels and stored value remain intact.
 
-- [Implementation record and test evidence](docs/dependent-dropdown-filters.md)
-- [Screenshots and results](docs/evidence/README.md)
-- [Development plan](../docs/development/dependent-dropdown-filters.md)
+## Warnings and limits
+
+A selected value that no longer matches stays visible with:
+
+> This selection is no longer available. Clear it or choose another.
+
+This is guidance, not a save restriction. Native required fields and other Odoo validations are unaffected.
+
+- Standard Many2one dropdowns, Search More, Selection menus, radio choices, badges and status bars use the applicable filters. Non-dropdown widgets (such as priority stars) and custom widgets that implement their own choices need integration.
+- Rules follow the record's company, or the current company for models without one.
+- No ACL, record rule or field access is bypassed. Inaccessible filter fields fail closed.
+- Configuration and membership changes take effect when the business form is reopened.
+- Existing fixed-binding rules are converted to editable model/field configurations on upgrade. Legacy department rules keep their department restriction.
+
+See the [technical guide](docs/dynamic-dropdowns.md). The [original implementation record](docs/dependent-dropdown-filters.md) describes version 1 and is retained as historical evidence.

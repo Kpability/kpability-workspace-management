@@ -6,7 +6,8 @@
         <field name="arch" type="xml">
             <list decoration-muted="not active">
                 <field name="s_name"/>
-                <field name="adapter_id"/>
+                <field name="model_id"/>
+                <field name="field_id"/>
                 <field name="company_id"/>
                 <field name="active" widget="boolean_toggle"/>
             </list>
@@ -18,17 +19,54 @@
         <field name="arch" type="xml">
             <form string="Dependent Dropdown Filter">
                 <sheet>
-                    <div class="alert alert-info" role="status">
-                        Filters start inactive. Review the binding, company and existing assignments
-                        before activation. Activation never changes saved business records.
-                    </div>
                     <group>
                         <field name="s_name"/>
                         <field name="company_id" options="{'no_create': True}"/>
-                        <field name="adapter_id" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="model_id" required="1" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="field_id" required="1" options="{'no_create': True, 'no_open': True}"/>
                         <field name="active"/>
+                        <field name="model_name" invisible="1"/>
+                        <field name="field_name" invisible="1"/>
+                        <field name="field_type" invisible="1"/>
+                        <field name="target_model" invisible="1"/>
                     </group>
+                    <group string="When" invisible="not field_id">
+                        <field name="condition_domain" widget="dropdown_condition" nolabel="1" colspan="2"
+                               options="{'model': 'model_name', 'record_fields_only': True}"/>
+                    </group>
+                    <group string="Show These Choices" invisible="not field_id">
+                        <field name="filter_domain" widget="dropdown_condition" nolabel="1" colspan="2"
+                                invisible="field_type != 'many2one'"
+                                options="{'model': 'target_model'}"/>
+                        <field name="required_group_ids" widget="many2many_tags"
+                                string="Users With Access"
+                                invisible="target_model != 'res.users'"
+                                options="{'no_create': True}"/>
+                        <field name="selection_values" widget="dropdown_selection_values" nolabel="1" colspan="2"
+                               invisible="field_type != 'selection'"/>
+                    </group>
+                    <details invisible="field_type != 'many2one'" class="mb-3">
+                        <summary class="mb-2">Link to another dropdown (optional)</summary>
+                        <p class="text-muted">
+                            Example: a contact's Related Company must match this record's Customer Company.
+                        </p>
+                        <group>
+                            <field name="dependency_ids" nolabel="1" colspan="2">
+                                <list editable="bottom">
+                                    <field name="model_id" column_invisible="1"/>
+                                    <field name="target_model" column_invisible="1"/>
+                                    <field name="match_field_id" string="Choice's Field"
+                                           options="{'no_create': True, 'no_open': True}"/>
+                                    <field name="source_field_id" string="Matches This Record's Field"
+                                           options="{'no_create': True, 'no_open': True}"/>
+                                </list>
+                            </field>
+                        </group>
+                    </details>
                     <group name="adapter_configuration"/>
+                    <p class="text-muted small">
+                        Filters choices only; saved records are unchanged. Reopen the business form after saving.
+                    </p>
                 </sheet>
             </form>
         </field>
@@ -39,8 +77,8 @@
         <field name="view_mode">list,form</field>
         <field name="context">{'active_test': False}</field>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Configure a supported dependent dropdown</p>
-            <p>Install an adapter first, then create an inactive rule for the applicable tenant company.</p>
+            <p class="o_view_nocontent_smiling_face">Configure a dropdown</p>
+            <p>Choose a company, model and field. Set its available choices and any parent relationships.</p>
         </field>
     </record>
     <menuitem id="dropdown_filter_menu" name="Dependent Dropdown Filters"

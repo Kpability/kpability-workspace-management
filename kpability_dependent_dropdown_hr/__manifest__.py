@@ -1,7 +1,7 @@
 {
     "name": "Kpability Dependent Dropdowns — Sales Department",
     "summary": "Optional exact-department salesperson eligibility through public employee records",
-    "version": "20.0.1.0.0",
+    "version": "20.0.2.0.0",
     "category": "Sales/CRM",
     "author": "Kpability",
     "license": "LGPL-3",

@@ -83,23 +83,20 @@ class TestCompanyContact(TransactionCase):
             form.name = "Unrelated draft"
             form.customer_company_id = self.customer_b
             self.assertEqual(form.partner_id, self.person_a)
-            self.assertIn("no longer matches", form.s_dropdown_contact_hint)
             form.partner_id = self.person_b
         self.assertEqual(saved.name, "Unrelated draft")
         self.assertEqual(saved.partner_id, self.person_b)
 
-    def test_create_and_write_reject_invalid_relationship_without_context_bypass(self):
+    def test_ui_rule_does_not_reject_create_write_or_import(self):
         for context in ({}, {"active_test": False}, {"skip_dropdown_validation": True}):
-            with self.assertRaises(ValidationError):
-                self.Lead.with_context(**context).create({
-                    "name": "DDF Invalid", "company_id": self.company_a.id, "user_id": False,
-                    "customer_company_id": self.customer_b.id, "partner_id": self.person_a.id,
-                })
+            imported = self.Lead.with_context(**context).create({
+                "name": "DDF Import", "company_id": self.company_a.id, "user_id": False,
+                "customer_company_id": self.customer_b.id, "partner_id": self.person_a.id,
+            })
+            self.assertEqual(imported.partner_id, self.person_a)
         lead = self._lead()
-        with self.assertRaises(ValidationError):
-            lead.write({"customer_company_id": self.customer_b.id})
-        # Tests catch exceptions without ending the transaction; restore the draft explicitly.
-        lead.invalidate_recordset()
+        lead.write({"customer_company_id": self.customer_b.id})
+        self.assertEqual(lead.partner_id, self.person_a)
 
     def test_explicit_clear_and_atomic_parent_child_change_work(self):
         lead = self._lead()
@@ -116,7 +113,7 @@ class TestCompanyContact(TransactionCase):
         lead.write({"description": "Allowed legacy note"})
         self.assertEqual(lead.partner_id, self.person_a)
         self.assertEqual(lead.partner_name, native_text)
-        self.assertIn("no longer matches", lead.s_dropdown_contact_hint)
+        self.assertIn("no longer available", lead.s_dropdown_contact_hint)
         self.crm_rule.active = False
         lead.write({"name": "Still preserved"})
         self.assertEqual(lead.partner_id, self.person_a)
@@ -132,8 +129,8 @@ class TestCompanyContact(TransactionCase):
             self.customer_a.copy_data()[0], origin=self.customer_a,
         )
         self.assertEqual(self._choices(persisted_draft, "primary_contact_id"), self.person_a)
-        with self.assertRaises(ValidationError):
-            self.customer_a.primary_contact_id = self.person_b
+        self.customer_a.primary_contact_id = self.person_b
+        self.assertEqual(self.customer_a.primary_contact_id, self.person_b)
 
     def test_second_configuration_company_and_existing_record_preservation(self):
         customer = self.Partner.create({
@@ -175,16 +172,15 @@ class TestCompanyContact(TransactionCase):
         self.assertEqual([item[0] for item in autocomplete], self.person_a.ids)
         self.assertEqual(search_more, self.person_a)
 
-    def test_views_preserve_native_widgets_contexts_and_disable_creation(self):
+    def test_views_preserve_native_widgets_contexts_and_domains(self):
         arch = etree.fromstring(self.Lead.get_view(
             self.env.ref("crm.crm_lead_view_form").id, "form",
         )["arch"])
         selectors = arch.xpath("//group[@name='lead_partner']/field[@name='partner_id']")
         self.assertEqual(len(selectors), 2)
         for selector in selectors:
-            self.assertEqual(selector.get("domain"), "j_dropdown_contact_domain")
+            self.assertNotEqual(selector.get("domain"), "j_dropdown_contact_domain")
             self.assertEqual(selector.get("widget"), "res_partner_many2one")
-            self.assertIn("'no_create': True", selector.get("options"))
             self.assertIn("default_email", selector.get("context"))
 
     def test_sales_user_cannot_activate_rule(self):
@@ -219,9 +215,9 @@ class TestCompanyContact(TransactionCase):
         with self.assertRaises(ValidationError), self.cr.savepoint():
             lead.write({"stage_id": outside.id})
         self.assertEqual(lead.stage_id, intake)
-        with self.assertRaisesRegex(ValidationError, "active dropdown filter"), self.cr.savepoint():
-            lead.write({"customer_company_id": self.customer_a.id})
-        self.assertEqual(lead.customer_company_id, self.customer_b)
+        lead.write({"customer_company_id": self.customer_a.id})
+        self.assertEqual(lead.customer_company_id, self.customer_a)
+        self.assertEqual(lead.partner_id, self.person_b)
         lead.action_set_won()
         self.assertEqual(lead.stage_id, won)
         with self.assertRaises(ValidationError), self.cr.savepoint():
@@ -249,4 +245,4 @@ class TestCompanyContact(TransactionCase):
         self.assertEqual(lead.partner_id, self.person_a)
         self.assertEqual(lead.customer_company_id, self.customer_b)
         self.assertEqual(lead.pipeline_category_id, category)
-        self.assertIn("no longer matches", lead.s_dropdown_contact_hint)
+        self.assertIn("no longer available", lead.s_dropdown_contact_hint)

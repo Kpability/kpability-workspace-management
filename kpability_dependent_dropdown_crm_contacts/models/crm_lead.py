@@ -7,7 +7,6 @@ class CrmLead(models.Model):
 
     customer_company_id = fields.Many2one(
         "res.partner", string="Customer Company", check_company=True,
-        domain=[("is_company", "=", True), ("active", "=", True)],
         help="Customer company used by an explicitly activated contact dropdown filter. "
              "This is not the tenant company or the native Company Name text.",
     )

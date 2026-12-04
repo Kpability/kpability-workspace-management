@@ -18,7 +18,7 @@ class DropdownFilters(models.Model):
         "res.company", required=True, default=lambda self: self.env.company, index=True,
     )
     adapter_id = fields.Many2one(
-        "dropdown.adapter", string="Supported Binding", required=True, ondelete="restrict",
+        "dropdown.adapter", string="Previous Binding", ondelete="restrict",
     )
 
     _binding_company_unique = models.Constraint(
@@ -103,8 +103,7 @@ class DropdownFilters(models.Model):
             target = self.env[record._fields[child_name].comodel_name]
             if child and not target.search(domain & Domain("id", "=", child.id), limit=1):
                 hint = self.env._(
-                    "The selection no longer matches this filter. Clear it or select an eligible "
-                    "record before changing this relationship. Unrelated legacy edits are allowed."
+                    "This selection is no longer available. Clear it or choose another."
                 )
             elif definition.get("parent"):
                 parent = record if definition["parent"] == "id" else record[definition["parent"]]
@@ -118,15 +117,3 @@ class DropdownFilters(models.Model):
                     "and your access with an administrator."
                 )
         return list(domain), hint
-
-    @api.model
-    def _validate_selection(self, record, child_name):
-        if not record[child_name] or not self._get_rule(record, child_name):
-            return
-        target = self.env[record._fields[child_name].comodel_name]
-        domain = self._get_domain(record, child_name) & Domain("id", "=", record[child_name].id)
-        if not target.search(domain, limit=1):
-            raise ValidationError(self.env._(
-                "The selected record does not match the active dropdown filter. "
-                "Clear it or select an eligible record before saving."
-            ))
