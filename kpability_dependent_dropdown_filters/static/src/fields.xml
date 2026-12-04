@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="kpability_dependent_dropdown_filters.FieldWarning"
+       t-inherit="web.Field" t-inherit-mode="extension">
+        <xpath expr="//t[@t-component='this.field.component']" position="after">
+            <small t-if="this.dropdownState.warning" class="d-block text-warning mt-1"
+                   role="status" aria-live="polite" t-esc="this.dropdownState.warning"/>
+        </xpath>
+    </t>
+    <t t-name="kpability_dependent_dropdown_filters.ConditionEditor">
+        <DropdownConditionSelector t-if="this.resModel" resModel="this.resModel"
+                                   domain="this.props.record.data[this.props.name] || '[]'"
+                                   readonly="this.props.readonly" isDebugMode="false"
+                                   recordFieldsOnly="this.props.recordFieldsOnly"
+                                   update.bind="this.update"/>
+        <span t-else="" class="text-muted">Choose a model and field first.</span>
+    </t>
+    <t t-name="kpability_dependent_dropdown_filters.SelectionValues">
+        <div>
+            <SelectMenu choices="this.state.choices" value="this.values" multiSelect="true"
+                        disabled="this.props.readonly || this.state.loading || this.state.error"
+                        onSelect.bind="this.select" placeholder.translate="Choose available values"/>
+            <small t-if="this.state.loading" class="text-muted d-block mt-1">Loading choices…</small>
+            <small t-elif="this.state.error" class="text-danger d-block mt-1" role="status">
+                Choices could not be loaded. Reopen this form to try again.
+            </small>
+            <small t-else="" class="text-muted d-block mt-1">
+                No selected values means no choices while this rule applies.
+            </small>
+        </div>
+    </t>
+</templates>
