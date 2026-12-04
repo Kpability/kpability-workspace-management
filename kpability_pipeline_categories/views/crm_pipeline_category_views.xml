@@ -134,12 +134,12 @@
 
     <record id="crm.menu_crm_opportunities" model="ir.ui.menu">
         <field name="name">All Opportunities</field>
-        <field name="sequence">2</field>
+        <field name="sequence">1</field>
     </record>
 
     <menuitem id="crm_pipeline_category_menu_overview" name="Pipelines"
         parent="crm.crm_menu_sales" action="crm_pipeline_category_overview_action"
-        sequence="1" groups="sales_team.group_sale_salesman"/>
+        sequence="4" groups="sales_team.group_sale_salesman"/>
     <menuitem id="crm_pipeline_category_menu_uncategorized" name="Uncategorized"
         parent="crm.crm_menu_sales" action="crm_lead_action_uncategorized"
         sequence="3" groups="sales_team.group_sale_salesman"/>

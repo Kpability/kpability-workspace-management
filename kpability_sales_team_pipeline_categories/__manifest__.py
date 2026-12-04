@@ -1,7 +1,7 @@
 {
     "name": "Kpability Sales Team Pipeline Categories",
     "summary": "Explicit sales-team eligibility for CRM pipeline categories",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "category": "Sales/CRM",
     "author": "Kpability",
     "license": "LGPL-3",
