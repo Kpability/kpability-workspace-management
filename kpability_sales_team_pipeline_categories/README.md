@@ -16,6 +16,8 @@ A Direct Sales opportunity offers New Business and Renewal. A Partner Sales oppo
 Requires the **Pipeline Categories** add-on (`kpability_pipeline_categories`). Install `kpability_sales_team_pipeline_categories` after it.
 
 Installation does not create mappings, assign categories, reset stages, or change existing records.
+For category menus and configuration, a Settings administrator first enables
+**Pipeline Categories** in **CRM → Configuration → Settings** and saves.
 
 ## Set up the mappings
 
@@ -52,6 +54,14 @@ Open **CRM → Configuration → Pipeline → Pipeline Team Compatibility**.
 This read-only report lists CRM records whose current team, category, company, or stage combination does not fit the configured mappings. It includes archived records. Use it to add missing mappings or reclassify records. It respects the reader's access and selected companies; an empty report for one restricted user is not global clearance. Run it for each relevant company and user group.
 
 ## Use it in CRM
+
+When category navigation is enabled, **Sales → [category name]** opens that
+category's existing scoped pipeline. Salespeople see the union of categories
+mapped to active teams they belong to or lead; managers see active readable
+categories across the selected companies without needing team membership.
+CRM initially opens **All Opportunities**. Reload other open browsers after
+membership or mapping changes. This navigation filtering is not a record
+access rule; existing native permissions and assignment checks still apply.
 
 1. Open a lead or opportunity.
 2. Choose the **Sales Team**.
