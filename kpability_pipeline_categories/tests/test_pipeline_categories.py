@@ -1,5 +1,7 @@
 from ast import literal_eval
 from email.message import EmailMessage
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from lxml import etree
 from psycopg2 import IntegrityError
@@ -10,6 +12,7 @@ from odoo.tests import Form, TransactionCase, new_test_user, tagged
 from odoo.tools import mute_logger
 
 from ..models.crm_pipeline_category_alias import CrmPipelineCategoryAlias
+from ..models.res_config_settings import PIPELINE_NAVIGATION_PARAMETER
 
 
 @tagged("post_install", "-at_install")
@@ -98,6 +101,130 @@ class TestPipelineCategories(TransactionCase):
 
     def _lead(self, category=None, **overrides):
         return self.Lead.create(self._lead_vals(category, **overrides))
+
+    def test_navigation_setting_persists_and_toggle_preserves_data(self):
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_bool(PIPELINE_NAVIGATION_PARAMETER, False)
+        self.assertFalse(self.env["res.config.settings"].default_get(
+            ["pipeline_categories_enabled"],
+        )["pipeline_categories_enabled"])
+        lead = self._lead(self.category_a)
+        before = lead.read(["pipeline_category_id", "stage_id", "team_id", "write_date"])
+        before_category = self.category_a.read(["stage_ids", "company_id", "active", "write_date"])
+        menu = self.category_a.menu_id
+        Menu = self.env["ir.ui.menu"].with_user(self.manager)
+        config_id = self.env.ref("kpability_pipeline_categories.crm_pipeline_category_menu_config").id
+        opportunities_id = self.env.ref("crm.menu_crm_opportunities").id
+        for enabled in (True, False, True):
+            self.env["res.config.settings"].create({"pipeline_categories_enabled": enabled}).set_values()
+            self.assertEqual(params.get_bool(PIPELINE_NAVIGATION_PARAMETER), enabled)
+            self.assertEqual(self.env["res.config.settings"].default_get(
+                ["pipeline_categories_enabled"],
+            )["pipeline_categories_enabled"], enabled)
+            menus = Menu.load_menus(False)
+            self.assertEqual(menu.id in menus, enabled)
+            self.assertEqual(config_id in menus, enabled)
+            self.assertIn(opportunities_id, menus)
+            self.assertEqual(lead.read(["pipeline_category_id", "stage_id", "team_id", "write_date"]), before)
+            self.assertEqual(self.category_a.read(["stage_ids", "company_id", "active", "write_date"]), before_category)
+
+    def test_navigation_setting_and_metadata_are_admin_only(self):
+        with self.assertRaises(AccessError):
+            self.env["res.config.settings"].with_user(self.manager).create({
+                "pipeline_categories_enabled": True,
+            })
+        with self.assertRaises(AccessError):
+            self.env["res.config.settings"].with_user(self.manager).browse().set_values()
+        with self.assertRaises(AccessError):
+            self.category_a.with_user(self.manager).write({"menu_id": False})
+        with self.assertRaises(AccessError):
+            self.category_a.with_user(self.sales).write({"s_name": "Not allowed"})
+
+    def test_navigation_menu_lifecycle_and_action(self):
+        self.env["ir.config_parameter"].sudo().set_bool(PIPELINE_NAVIGATION_PARAMETER, True)
+        category = self.Category.with_user(self.manager).create({
+            "s_name": "PC Menu Lifecycle", "company_id": self.company_a.id,
+            "stage_ids": [Command.set(self.stage_common.ids)],
+        })
+        self._map_team_categories(self.team_a, category)
+        menu, action = category.sudo().menu_id, category.sudo().menu_action_id
+        self.assertEqual(menu.action, action)
+        self.assertEqual(menu.parent_id, self.env.ref("crm.crm_menu_sales"))
+        result = action.with_user(self.sales).run()
+        self.assertEqual(result["domain"], category.with_user(self.sales).action_open_pipeline()["domain"])
+        self.assertEqual(result["context"]["default_pipeline_category_id"], category.id)
+        category.write({"s_name": "PC Menu Renamed", "n_sequence": -500})
+        self.assertEqual(category.sudo().menu_id, menu)
+        self.assertEqual(category.sudo().menu_action_id, action)
+        self.assertEqual(menu.name, "PC Menu Renamed")
+        category.action_archive()
+        self.assertFalse(menu.active)
+        with self.assertRaises(UserError):
+            action.with_user(self.sales).run()
+        category.action_unarchive()
+        self.assertTrue(menu.active)
+        category._sync_pipeline_navigation()
+        self.assertEqual(category.sudo().menu_id, menu)
+        self.assertEqual(category.sudo().menu_action_id, action)
+        category.unlink()
+        self.assertFalse(menu.exists())
+        self.assertFalse(action.exists())
+
+    def test_navigation_company_switch_does_not_reuse_filtered_cache(self):
+        self.env["ir.config_parameter"].sudo().set_bool(PIPELINE_NAVIGATION_PARAMETER, True)
+        Menu = self.env["ir.ui.menu"].with_user(self.manager)
+        a, b = self.category_a.menu_id.id, self.category_b.menu_id.id
+        for companies, expected, absent in (
+            (self.company_a.ids, a, b), (self.company_b.ids, b, a), (self.company_a.ids, a, b),
+        ):
+            data = Menu.with_context(allowed_company_ids=companies).load_web_menus(False)
+            self.assertIn(expected, data)
+            self.assertNotIn(absent, data)
+            for menu in data.values():
+                self.assertNotIn(absent, menu["children"])
+        with self.assertRaises(AccessError):
+            self.category_b.menu_action_id.with_user(self.sales_a).with_context(
+                allowed_company_ids=self.company_a.ids,
+            ).run()
+        self.assertNotIn(a, Menu.with_user(self.internal).with_context(
+            allowed_company_ids=self.internal.company_ids.ids,
+        ).load_menus(False))
+
+    def test_navigation_crm_opens_all_opportunities_and_stale_link_is_blocked(self):
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_bool(PIPELINE_NAVIGATION_PARAMETER, True)
+        self.category_a.n_sequence = -9999
+        data = self.env["ir.ui.menu"].with_user(self.manager).load_web_menus(False)
+        self.assertEqual(
+            data[self.env.ref("crm.crm_menu_root").id]["actionID"],
+            self.env.ref("crm.crm_lead_action_pipeline").id,
+        )
+        params.set_bool(PIPELINE_NAVIGATION_PARAMETER, False)
+        with self.assertRaisesRegex(UserError, "turned off"):
+            self.category_a.menu_action_id.with_user(self.manager).run()
+
+    def test_navigation_http_uses_validated_selected_company_cookie(self):
+        self.env["ir.config_parameter"].sudo().set_bool(PIPELINE_NAVIGATION_PARAMETER, True)
+        Menu = self.env(user=self.manager.id, context={})["ir.ui.menu"]
+        a, b = self.category_a.menu_id.id, self.category_b.menu_id.id
+        target = "odoo.addons.kpability_pipeline_categories.models.ir_ui_menu.request"
+        for cookie, present, absent in (
+            (str(self.company_a.id), a, b),
+            (str(self.company_b.id), b, a),
+            (str(self.company_a.id), a, b),
+            ("", a, b),
+            ("not-a-company", a, b),
+            ("99999999", a, b),
+        ):
+            with patch(target, SimpleNamespace(cookies={"cids": cookie})):
+                data = Menu.load_web_menus(False)
+                self.assertIn(present, data)
+                self.assertNotIn(absent, data)
+                self.assertIn(self.category_shared.menu_id.id, data)
+        with patch(target, SimpleNamespace(cookies={"cids": str(self.company_a.id)})):
+            data = Menu.with_context(allowed_company_ids=self.company_b.ids).load_web_menus(False)
+            self.assertIn(b, data)
+            self.assertNotIn(a, data)
 
     def test_pc01_category_crud_order_and_inverse_mapping(self):
         categories = (self.category_b | self.category_shared | self.category_a).sorted()

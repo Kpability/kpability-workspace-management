@@ -5,6 +5,8 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Domain
 
+from .res_config_settings import PIPELINE_NAVIGATION_PARAMETER
+
 
 class CrmPipelineCategory(models.Model):
     _name = "crm.pipeline.category"
@@ -33,6 +35,14 @@ class CrmPipelineCategory(models.Model):
     )
     s_normalized_name = fields.Char(compute="_compute_normalized_name", store=True, precompute=True)
     lead_count = fields.Integer(compute="_compute_lead_count")
+    menu_id = fields.Many2one(
+        "ir.ui.menu", string="Generated Sales Menu", copy=False, readonly=True,
+        groups="base.group_system",
+    )
+    menu_action_id = fields.Many2one(
+        "ir.actions.server", string="Generated Pipeline Action", copy=False, readonly=True,
+        groups="base.group_system",
+    )
 
     _name_scope_unique = models.Constraint(
         "UNIQUE NULLS NOT DISTINCT (company_id, s_normalized_name)",
@@ -92,6 +102,93 @@ class CrmPipelineCategory(models.Model):
             [("pipeline_category_id", "in", self.ids)], limit=1,
         ):
             raise UserError(_("This pipeline category is used by CRM records. Archive it instead of deleting it."))
+
+    @api.model
+    def _pipeline_navigation_enabled(self):
+        return self.env["ir.config_parameter"].sudo().get_bool(PIPELINE_NAVIGATION_PARAMETER)
+
+    @api.model
+    def _pipeline_navigation_menu_xmlids(self):
+        return [
+            "kpability_pipeline_categories.crm_pipeline_category_menu_config",
+            "kpability_pipeline_categories.crm_pipeline_category_menu_overview",
+            "kpability_pipeline_categories.crm_pipeline_category_menu_uncategorized",
+        ]
+
+    @api.model
+    def _pipeline_navigation_domain(self):
+        """Optional consumers may narrow navigation, never record permissions."""
+        return Domain("active", "=", True) & Domain("company_id", "in", [False, *self.env.companies.ids])
+
+    @api.model
+    def _pipeline_navigation_categories(self):
+        if not self.has_access("read"):
+            return self.browse()
+        return self.with_context(active_test=True).search(self._pipeline_navigation_domain())
+
+    def _sync_pipeline_navigation(self):
+        """Own only these generated menus/actions; callable only inside the ORM."""
+        self.check_access("read")
+        group = self.env.ref("sales_team.group_sale_salesman")
+        parent = self.env.ref("crm.crm_menu_sales")
+        model_id = self.env["ir.model"]._get_id(self._name)
+        for category in self:
+            # Managers may configure categories, not arbitrary menus or Python.
+            # Elevation is limited to fixed metadata, with integer IDs in code.
+            owner = category.sudo()
+            action_values = {
+                "name": category.s_name,
+                "model_id": model_id,
+                "state": "code",
+                "group_ids": [(6, 0, group.ids)],
+                "code": f"action = env['crm.pipeline.category'].browse({category.id}).action_open_menu_pipeline()",
+            }
+            if owner.menu_action_id:
+                owner.menu_action_id.write(action_values)
+            else:
+                owner.menu_action_id = self.env["ir.actions.server"].sudo().create(action_values)
+            menu_values = {
+                "name": category.s_name,
+                "parent_id": parent.id,
+                "sequence": 10 + category.n_sequence,
+                "active": category.active,
+                "group_ids": [(6, 0, group.ids)],
+                "action": f"ir.actions.server,{owner.menu_action_id.id}",
+            }
+            if owner.menu_id:
+                owner.menu_id.write(menu_values)
+            else:
+                owner.menu_id = self.env["ir.ui.menu"].sudo().create(menu_values)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        categories = super().create(vals_list)
+        categories._sync_pipeline_navigation()
+        return categories
+
+    def write(self, vals):
+        result = super().write(vals)
+        if {"s_name", "n_sequence", "active"} & vals.keys():
+            self._sync_pipeline_navigation()
+        return result
+
+    def unlink(self):
+        menus = self.sudo().menu_id
+        actions = self.sudo().menu_action_id
+        result = super().unlink()
+        menus.unlink()
+        actions.unlink()
+        return result
+
+    def action_open_menu_pipeline(self):
+        """Recheck stale/deep menu links with the caller's actual environment."""
+        self.ensure_one()
+        self.check_access("read")
+        if not self._pipeline_navigation_enabled():
+            raise UserError(_("Pipeline Categories is turned off. Ask an administrator to enable it in CRM Settings."))
+        if self not in self._pipeline_navigation_categories():
+            raise UserError(_("This category is no longer available in your Sales menu. Reload CRM to refresh your menus."))
+        return self.action_open_pipeline()
 
     def action_open_pipeline(self):
         self.ensure_one()

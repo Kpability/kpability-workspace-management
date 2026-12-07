@@ -1,5 +1,6 @@
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Domain
 
 # Context values survive internal ``with_context`` calls but cannot be sent over
 # JSON/XML-RPC, so a user-supplied True value cannot defer the scope check.
@@ -8,6 +9,27 @@ _DEFER_COMPANY_SCOPE = object()
 
 class CrmPipelineCategory(models.Model):
     _inherit = "crm.pipeline.category"
+
+    @api.model
+    def _pipeline_navigation_domain(self):
+        domain = super()._pipeline_navigation_domain()
+        if not self.env.user.has_group("sales_team.group_sale_manager"):
+            # Match native CRM membership: active teams where the user is a
+            # salesperson OR team leader. Union all teams, not just the default.
+            teams = self.env["crm.team"].with_context(active_test=True).search([
+                ("active", "=", True),
+                ("company_id", "in", [False, *self.env.companies.ids]),
+                "|", ("user_id", "=", self.env.uid), ("member_ids", "in", [self.env.uid]),
+            ])
+            domain &= Domain("id", "in", teams.pipeline_category_ids.ids)
+        return domain
+
+    @api.model
+    def _pipeline_navigation_menu_xmlids(self):
+        return [
+            *super()._pipeline_navigation_menu_xmlids(),
+            "kpability_sales_team_pipeline_categories.menu_pipeline_team_compatibility",
+        ]
 
     sales_team_ids = fields.Many2many(
         "crm.team",
