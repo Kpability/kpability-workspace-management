@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="crm_lead_view_form_department" model="ir.ui.view">
+        <field name="name">crm.lead.form.department.dropdown</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="attributes">
+                <attribute name="widget">many2one_avatar_user</attribute>
+            </xpath>
+        </field>
+    </record>
+    <record id="res_partner_view_form_department" model="ir.ui.view">
+        <field name="name">res.partner.form.department.dropdown</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='sale']/field[@name='user_id']" position="attributes">
+                <attribute name="widget">many2one_avatar_user</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>
