@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="crm_activity_management_view_search" model="ir.ui.view">
+        <field name="name">crm.activity.management.search</field>
+        <field name="model">crm.activity.management</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="activity_type_id"/>
+                <field name="stage_ids"/>
+                <filter string="Automatic Creation" name="auto_create" domain="[('has_auto_create', '=', True)]"/>
+                <filter string="Required" name="required" domain="[('e_required', 'in', ['always', 'when'])]"/>
+                <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="crm_activity_management_view_list" model="ir.ui.view">
+        <field name="name">crm.activity.management.list</field>
+        <field name="model">crm.activity.management</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="n_sequence" widget="handle"/>
+                <field name="activity_type_id"/>
+                <field name="stage_ids" widget="many2many_tags"/>
+                <field name="has_auto_create"/>
+                <field name="e_required"/>
+                <field
+                        name="s_required_domain"
+                        widget="domain"
+                        options="{'model': 'crm.lead', 'in_dialog': True, 'foldable': True}"
+                        optional="show"
+                />
+            </list>
+        </field>
+    </record>
+
+    <record id="crm_activity_management_view_form" model="ir.ui.view">
+        <field name="name">crm.activity.management.form</field>
+        <field name="model">crm.activity.management</field>
+        <field name="arch" type="xml">
+            <form string="Activity Management">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="activity_type_id"/>
+                        <h1>
+                            <field name="activity_type_id" placeholder="Select an activity type"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="stage_ids" widget="many2many_tags"/>
+                            <field name="has_auto_create"/>
+                            <field name="n_sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="e_required"/>
+                            <field
+                                    name="s_required_domain"
+                                    widget="domain"
+                                    options="{'model': 'crm.lead', 'in_dialog': True, 'foldable': True}"
+                                    invisible="e_required != 'when'"
+                                    required="e_required == 'when'"
+                            />
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="crm_activity_management_action" model="ir.actions.act_window">
+        <field name="name">Activity Management</field>
+        <field name="res_model">crm.activity.management</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Configure a stage activity
+            </p>
+            <p>
+                Reuse native activity types. Link them to stages, optionally
+                create them automatically, and mark them Required or Required When.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+            id="menu_workspace_activity_management"
+            name="Activity Management"
+            parent="workspace_management.menu_workspace_management"
+            action="crm_activity_management_action"
+            sequence="30"
+            groups="base.group_system"
+    />
+</odoo>
