@@ -4,7 +4,7 @@
        t-inherit="web.Field" t-inherit-mode="extension">
         <xpath expr="//t[@t-component='this.field.component']" position="after">
             <small t-if="this.dropdownState.warning" class="d-block text-warning mt-1"
-                   role="status" aria-live="polite" t-esc="this.dropdownState.warning"/>
+                   role="status" aria-live="polite" t-out="this.dropdownState.warning"/>
         </xpath>
     </t>
     <t t-name="kpability_dependent_dropdown_filters.ConditionEditor">
