@@ -29,6 +29,7 @@
                         widget="domain"
                         options="{'model': 'crm.lead', 'in_dialog': True, 'foldable': True}"
                         optional="show"
+                        invisible="e_required != 'when'"
                 />
             </list>
         </field>

@@ -46,6 +46,24 @@ class CrmActivityManagement(models.Model):
              "Required When.",
     )
 
+    @api.onchange("e_required")
+    def _onchange_e_required(self):
+        if self.e_required != "when":
+            self.s_required_domain = False
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get("e_required", "none") != "when":
+                vals["s_required_domain"] = False
+        return super().create(vals_list)
+
+    def write(self, vals):
+        vals = dict(vals)
+        if "e_required" in vals and vals["e_required"] != "when":
+            vals["s_required_domain"] = False
+        return super().write(vals)
+
     @api.constrains("activity_type_id", "stage_ids")
     def _check_activity_type_stage_uniq(self):
         for record in self:
